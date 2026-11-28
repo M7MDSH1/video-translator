@@ -98,15 +98,17 @@ fun ConnectScreen() {
 
     fun connect() {
         if (busy) return
-        val address = host.trim().removePrefix("http://").trimEnd('/').let { if (':' in it) it else "$it:8756" }
+        // No address typed: the phone is on a USB cable. The saved Wi-Fi address then stays empty.
+        val address = host.trim().removePrefix("http://").trimEnd('/').let { if (it.isEmpty() || ':' in it) it else "$it:8756" }
         busy = true; error = null; focus.clearFocus()
         scope.launch {
             val result = withContext(Dispatchers.IO) {
                 try {
-                    val reply = Api(address).pair(code)
+                    val reply = Api(address.ifEmpty { CABLE }).pair(code)
                     Result.success(reply.getString("token") to reply.optString("name", "Your PC"))
                 } catch (e: ApiException) { Result.failure(e)
-                } catch (e: IOException) { Result.failure(ApiException("Could not reach the PC. Check the address, that phone mode is open on the PC, and that both are on the same Wi-Fi."))
+                } catch (e: IOException) { Result.failure(ApiException(if (address.isEmpty()) "No PC found on the USB cable. Open phone mode on the PC, plug the cable in and allow USB debugging on this phone. Or type the PC address to use Wi-Fi."
+                    else "Could not reach the PC. Check the address, that phone mode is open on the PC, and that both are on the same Wi-Fi."))
                 } catch (e: Exception) { Result.failure(ApiException("That address does not look right. It should look like 192.168.1.20:8756.")) }
             }
             busy = false
@@ -130,7 +132,7 @@ fun ConnectScreen() {
         Spacer(Modifier.height(32.dp))
 
         Column(Modifier.rise(3)) {
-            Text("PC address", style = MaterialTheme.typography.labelMedium, color = Ink.Muted)
+            Text("PC address (leave empty on a USB cable)", style = MaterialTheme.typography.labelMedium, color = Ink.Muted)
             Spacer(Modifier.height(8.dp))
             BasicTextField(
                 host, { host = it.take(40) }, singleLine = true,
@@ -170,7 +172,7 @@ fun ConnectScreen() {
             }
         }
         Spacer(Modifier.height(32.dp))
-        PrimaryButton("Connect", Modifier.rise(5), enabled = host.isNotBlank() && code.length == 6, busy = busy) { connect() }
+        PrimaryButton("Connect", Modifier.rise(5), enabled = code.length == 6, busy = busy) { connect() }
     }
 }
 
@@ -227,7 +229,7 @@ fun HomeScreen(state: UiState, onPick: () -> Unit, onStart: (Choice) -> Unit) {
             Image(painterResource(R.drawable.logo), null, Modifier.size(36.dp))
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Connected to", style = MaterialTheme.typography.labelMedium, color = Ink.Muted)
+                Text(if (state.cable) "Connected by USB cable to" else "Connected to", style = MaterialTheme.typography.labelMedium, color = Ink.Muted)
                 Text(state.pcName.ifBlank { "Your PC" }, style = MaterialTheme.typography.titleMedium, color = Ink.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             state.update?.let { update ->

@@ -22,6 +22,19 @@ def lan_address():
     except OSError:return '127.0.0.1'
     finally:probe.close()
 
+def link_cable(port):
+    """Lets a phone on a USB cable reach phone mode at its own 127.0.0.1:PORT (adb reverse), so videos travel over the cable.
+    The phone needs USB debugging allowed. Returns 'connected', 'unauthorized', 'none' (no phone) or 'no-adb'."""
+    local=Path(os.environ.get('LOCALAPPDATA',''))/'Android'/'Sdk'/'platform-tools'/'adb.exe'
+    adb=shutil.which('adb') or (str(local) if local.is_file() else None)
+    if not adb:return 'no-adb'
+    run=lambda *args:subprocess.run([adb,*args],capture_output=True,text=True,timeout=15,creationflags=CREATE_NO_WINDOW)
+    try:
+        phones=[line.split('\t') for line in run('devices').stdout.splitlines()[1:] if '\t' in line]
+        ready=[serial for serial,state in phones if state.strip()=='device' and run('-s',serial,'reverse',f'tcp:{PORT}',f'tcp:{port}').returncode==0]
+    except (OSError,subprocess.SubprocessError):return 'none'
+    return 'connected' if ready else 'unauthorized' if any(state.strip()=='unauthorized' for _,state in phones) else 'none'
+
 def safe_name(name):
     """A plain file name from whatever the phone sent: no folders, no reserved characters."""
     name=re.sub(r'[\\/:*?"<>|\x00-\x1f]','_',Path(str(name).replace('\\','/')).name).strip(' .')[:80]
@@ -36,7 +49,7 @@ class PhoneServer:
         self.failed=0;self.locked_until=0.;self.proc=None
         # Each job has its own stop flag, so a cancel can never be undone by the next upload. [busy] stays set until
         # the job's worker has cleaned up: a cancelled job that is still stopping must not share the PC with a new one.
-        self.stop_flag=threading.Event();self.busy=False
+        self.stop_flag=threading.Event();self.busy=False;self.closed=threading.Event();self.cable='none'
         self.job={'state':'idle','stage':'','progress':0,'message':'','name':'','size':0,'id':''}
         server=self
         class Handler(BaseHTTPRequestHandler):
@@ -49,8 +62,13 @@ class PhoneServer:
         self.httpd=ThreadingHTTPServer((host,port),Handler);self.httpd.daemon_threads=True
         self.port=self.httpd.server_address[1]
     def start(self):threading.Thread(target=self.httpd.serve_forever,daemon=True).start();return self
+    def watch_cable(self):
+        """Keeps the USB link up: the forward is lost each time the phone is unplugged, so it is set again every few seconds."""
+        def watch():
+            while not self.closed.is_set():self.cable=link_cable(self.port);self.closed.wait(3)
+        threading.Thread(target=watch,daemon=True).start();return self
     def stop(self):
-        self.cancel();self.httpd.shutdown();self.httpd.server_close()
+        self.closed.set();self.cancel();self.httpd.shutdown();self.httpd.server_close()
     def address(self):return f'{lan_address()}:{self.port}'
 
     # --- replies
@@ -204,8 +222,8 @@ class PhoneServer:
             while block:=source.read(CHUNK):h.wfile.write(block)
 
 def main():
-    server=PhoneServer().start()
-    print(f'Phone mode is on.\n  PC address: {server.address()}\n  Code:       {server.code}\nKeep this window open. Press Ctrl+C to stop.',flush=True)
+    server=PhoneServer().start().watch_cable()
+    print(f'Phone mode is on.\n  PC address: {server.address()}  (on a USB cable: leave the address empty in the app)\n  Code:       {server.code}\nKeep this window open. Press Ctrl+C to stop.',flush=True)
     try:
         while True:time.sleep(1)
     except KeyboardInterrupt:server.stop()

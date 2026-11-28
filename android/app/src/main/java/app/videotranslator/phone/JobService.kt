@@ -63,7 +63,7 @@ class JobService : Service() {
                         if (cancelled) return@launch  // the user pressed Cancel: that is not a failure to report
                         val reason = when (e) {
                             is ApiException -> e.message ?: "The PC reported a problem."
-                            is IOException -> "Lost the connection to your PC. Check that both are on the same Wi-Fi and phone mode is open on the PC."
+                            is IOException -> "Lost the connection to your PC. Check that phone mode is open on the PC, and that both are on the same Wi-Fi or joined by a USB cable."
                             else -> e.message ?: "Something went wrong."
                         }
                         Store.state.update { it.copy(phase = Phase.Home, error = reason) }
@@ -92,21 +92,21 @@ class JobService : Service() {
     }
 
     private suspend fun run(uri: Uri?, pickedName: String, size: Long, choice: Choice) {
-        val api = Store.api()
+        // Asked again for every request: a cable plugged in or pulled out mid-job switches the route by itself.
         var name = pickedName
         if (uri != null) {
             if (size <= 0) throw ApiException("This video's size could not be read. Pick it from the gallery instead.")
             // Ask first: a PC that is busy answers in words here, but would just drop a video that is already streaming.
-            if (api.status().optString("state") in listOf("receiving", "working")) throw ApiException("Your PC is already translating a video. Wait for it to finish, then send this one.")
+            if (Store.api().status().optString("state") in listOf("receiving", "working")) throw ApiException("Your PC is already translating a video. Wait for it to finish, then send this one.")
             show(Stage.Send, 0f, name)
             val input = contentResolver.openInputStream(uri) ?: throw ApiException("This video could not be opened.")
-            input.use { api.upload(name, choice, size, it, { !cancelled }) { sent -> show(Stage.Send, sent.toFloat() / size, name) } }
+            input.use { Store.api().upload(name, choice, size, it, { !cancelled }) { sent -> show(Stage.Send, sent.toFloat() / size, name) } }
         }
         // Wait for the PC. A few missed checks are normal on Wi-Fi; a long silence is an error.
         var misses = 0
         var jobId = ""
         while (true) {
-            val status = try { api.status().also { misses = 0 } } catch (e: IOException) { if (++misses > 45) throw e; null }
+            val status = try { Store.api().status().also { misses = 0 } } catch (e: IOException) { if (++misses > 45) throw e; null }
             if (status != null) {
                 name = status.optString("name", name)
                 jobId = status.optString("id")
@@ -142,7 +142,7 @@ class JobService : Service() {
                 var tries = 0
                 while (true) {
                     try {
-                        api.download(jobId, done, out, { !cancelled }) { d, total -> done = d; show(Stage.Download, if (total > 0) d.toFloat() / total else 0f, name) }
+                        Store.api().download(jobId, done, out, { !cancelled }) { d, total -> done = d; show(Stage.Download, if (total > 0) d.toFloat() / total else 0f, name) }
                         break
                     } catch (e: IOException) {
                         if (++tries > 8) throw e  // each retry continues from the bytes already saved

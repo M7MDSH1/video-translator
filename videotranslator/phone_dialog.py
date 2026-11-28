@@ -15,6 +15,7 @@ class PhoneDialog(QDialog):
             label=QLabel(title);label.setProperty('role','muted');layout.addWidget(label)
             big=QLabel(value);big.setStyleSheet('font-size:28px;font-weight:700;color:#57D6B5;');big.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             layout.addWidget(big)
+        self.cable=QLabel();self.cable.setWordWrap(True);self.cable.setProperty('role','muted');layout.addWidget(self.cable)
         layout.addSpacing(8);self.state=QLabel();self.state.setWordWrap(True);layout.addWidget(self.state)
         self.bar=QProgressBar();self.bar.setRange(0,100);layout.addWidget(self.bar);layout.addStretch()
         close=QPushButton('Hide (phone mode stays on)');close.clicked.connect(self.accept);layout.addWidget(close)
@@ -22,5 +23,9 @@ class PhoneDialog(QDialog):
     def refresh(self):
         job=self.server.status();working=job['state'] in ('receiving','working')
         self.bar.setVisible(working);self.bar.setValue(int(job['progress']))
+        self.cable.setText({'connected':'USB cable connected. Videos travel over the cable; in the app the address can stay empty.',
+            'unauthorized':'USB cable: unlock the phone and tap Allow on "Allow USB debugging?".',
+            'no-adb':'USB cable: needs Android platform-tools (adb) on this PC. Wi-Fi works without it.'}.get(self.server.cable,
+            'USB cable (optional): plug the phone in with USB debugging on, and videos travel over the cable.'))
         self.state.setText({'idle':'Waiting for a video from the phone.','error':'Stopped: '+job['message']}.get(job['state'],
             f"{job['name']}\n{STAGE.get(job['stage'],job['stage'])}"))

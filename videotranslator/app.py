@@ -982,7 +982,7 @@ class MainWindow(QMainWindow):
         try:
             if not getattr(self,'phone',None):
                 from .phone_server import PhoneServer
-                self.phone=PhoneServer().start()
+                self.phone=PhoneServer().start().watch_cable()
             from .phone_dialog import PhoneDialog
             PhoneDialog(self.phone,self).exec()
         except OSError as exc:self.error(f'Phone mode could not start: {exc}')

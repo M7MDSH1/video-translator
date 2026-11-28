@@ -89,7 +89,7 @@ The Android app in `android/` sends a video to this PC over Wi-Fi, the PC transl
 
 What to expect:
 
-- **Same Wi-Fi only.** The phone and the PC must be on the same network, and the PC must stay on with Video Translator open.
+- **Same Wi-Fi, or a USB cable.** The phone and the PC must be on the same network, and the PC must stay on with Video Translator open. With a USB cable the videos travel over the cable instead: turn on **USB debugging** on the phone (Developer options), plug it in, tap **Allow** on the phone, and leave the PC address empty in the app. The phone mode window says when the cable is connected. This needs Android platform-tools (`adb`) on the PC. If the cable is pulled out, the app goes back to Wi-Fi when a PC address was saved.
 - **No review step.** The video is translated and exported without anyone checking the lines. The project is kept on the PC in `projects/phone-<date>`, so you can open it there, fix lines, and export again.
 - **Phone-sized result.** The export is a 720p MP4 of at most about 1.4 GB per hour, not the full-size file the desktop makes.
 - **On-screen subtitles are covered.** In On screen mode the translation is drawn over the original subtitles, hiding them. In Spoken mode it is simply added.

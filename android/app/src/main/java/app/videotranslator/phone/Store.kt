@@ -54,6 +54,12 @@ fun newerBuild(mine: Long): Update? = try {
     null
 }
 
+/** Where the PC answers when a USB cable joins the two: the PC forwards the phone's own port to phone mode (adb reverse). */
+const val CABLE = "127.0.0.1:8756"
+
+/** True when the cable link is up. Without a cable nothing listens there and the phone refuses at once. */
+fun cableUp(): Boolean = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 8756), 300) } }.isSuccess
+
 sealed interface Phase {
     data object Connect : Phase
     data object Home : Phase
@@ -67,6 +73,7 @@ data class UiState(
     val picked: Picked? = null,
     val error: String? = null,
     val update: Update? = null,
+    val cable: Boolean = false,
 )
 
 /** App state shared by the screens and the transfer service, plus the saved pairing. */
@@ -97,7 +104,18 @@ object Store {
         get() = prefs.getString("model", "") ?: ""
         set(value) = prefs.edit().putString("model", value).apply()
 
-    fun api() = Api(host, token)
+    /**
+     * The route to the PC, chosen for each request: the USB cable when it is up, otherwise the saved Wi-Fi address.
+     * Blocking for a moment: call it off the main thread.
+     * shortcut: any app on this phone could listen on the cable port and be sent the token; confirm the PC with a secret from pairing if that ever matters.
+     */
+    fun api(): Api {
+        val cable = cableUp()
+        state.update { if (it.cable == cable) it else it.copy(cable = cable) }
+        // Paired over the cable only, and the cable is out: report it as a lost connection, like Wi-Fi dropping.
+        if (!cable && host.isEmpty()) throw java.io.IOException("No USB cable and no Wi-Fi address")
+        return Api(if (cable) CABLE else host, token)
+    }
 
     fun paired(host: String, token: String, name: String) {
         prefs.edit().putString("host", host).putString("token", token).putString("name", name).apply()

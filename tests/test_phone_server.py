@@ -175,4 +175,37 @@ class PhoneDialogTests(unittest.TestCase):
                 dialog.timer.stop();dialog.deleteLater()
             finally:server.stop()
 
+class CableTests(unittest.TestCase):
+    """A phone on a USB cable reaches the PC at its own 127.0.0.1:8756, which adb forwards to phone mode."""
+    def link(self,devices,adb='adb',fail=None):
+        calls=[]
+        def run(args,**kw):
+            calls.append(args[1:]);self.assertIn('timeout',kw)  # a stuck adb must never hang phone mode
+            if fail:raise fail
+            return MagicMock(stdout='List of devices attached\n'+devices,returncode=0)
+        with patch.object(phone_server.shutil,'which',return_value=adb),patch.object(phone_server.Path,'is_file',return_value=False),\
+             patch.object(phone_server.subprocess,'run',side_effect=run):
+            return phone_server.link_cable(4321),calls
+    def test_a_ready_phone_gets_the_forward(self):
+        state,calls=self.link('PHONE1\tdevice\nPHONE2\toffline\n')
+        self.assertEqual(state,'connected');self.assertEqual(calls,[['devices'],['-s','PHONE1','reverse','tcp:8756','tcp:4321']])
+    def test_a_phone_that_has_not_allowed_usb_debugging_is_reported(self):
+        state,calls=self.link('PHONE1\tunauthorized\n');self.assertEqual(state,'unauthorized');self.assertEqual(calls,[['devices']])
+    def test_no_phone_no_adb_and_a_stuck_adb_start_nothing(self):
+        self.assertEqual(self.link('\n')[0],'none');self.assertEqual(self.link('',adb=None),('no-adb',[]))
+        self.assertEqual(self.link('',fail=phone_server.subprocess.TimeoutExpired('adb',15))[0],'none')
+    def test_window_says_how_the_cable_stands(self):
+        import os;os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        from PySide6.QtWidgets import QApplication
+        from videotranslator.phone_dialog import PhoneDialog
+        app=QApplication.instance() or QApplication([])
+        with tempfile.TemporaryDirectory() as d:
+            server=phone_server.PhoneServer(root=Path(d),port=0,host='127.0.0.1').start()
+            try:
+                dialog=PhoneDialog(server);self.assertEqual(server.cable,'none');self.assertIn('USB',dialog.cable.text())
+                server.cable='connected';dialog.refresh();self.assertIn('connected',dialog.cable.text().lower())
+                server.cable='unauthorized';dialog.refresh();self.assertIn('Allow',dialog.cable.text())
+                dialog.timer.stop();dialog.deleteLater()
+            finally:server.stop()
+
 if __name__=='__main__':unittest.main()
