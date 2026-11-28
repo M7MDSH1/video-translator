@@ -30,7 +30,8 @@ def link_cable(port):
     if not adb:return 'no-adb'
     run=lambda *args:subprocess.run([adb,*args],capture_output=True,text=True,timeout=15,creationflags=CREATE_NO_WINDOW)
     try:
-        phones=[line.split('\t') for line in run('devices').stdout.splitlines()[1:] if '\t' in line]
+        # Wireless debugging lists a phone by network address or "tls-connect" service name: that is Wi-Fi, not a cable.
+        phones=[line.split('\t') for line in run('devices').stdout.splitlines()[1:] if '\t' in line and ':' not in line.split('\t')[0] and '_adb-tls-connect' not in line]
         ready=[serial for serial,state in phones if state.strip()=='device' and run('-s',serial,'reverse',f'tcp:{PORT}',f'tcp:{port}').returncode==0]
     except (OSError,subprocess.SubprocessError):return 'none'
     return 'connected' if ready else 'unauthorized' if any(state.strip()=='unauthorized' for _,state in phones) else 'none'

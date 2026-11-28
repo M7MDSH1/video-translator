@@ -189,6 +189,10 @@ class CableTests(unittest.TestCase):
     def test_a_ready_phone_gets_the_forward(self):
         state,calls=self.link('PHONE1\tdevice\nPHONE2\toffline\n')
         self.assertEqual(state,'connected');self.assertEqual(calls,[['devices'],['-s','PHONE1','reverse','tcp:8756','tcp:4321']])
+    def test_a_phone_on_wireless_debugging_is_not_a_cable(self):
+        # Wireless debugging lists the phone by network address or by a "tls-connect" service name.
+        state,calls=self.link('192.168.1.7:5555\tdevice\nadb-PHONE1-AbCd._adb-tls-connect._tcp\tdevice\n')
+        self.assertEqual(state,'none');self.assertEqual(calls,[['devices']])
     def test_a_phone_that_has_not_allowed_usb_debugging_is_reported(self):
         state,calls=self.link('PHONE1\tunauthorized\n');self.assertEqual(state,'unauthorized');self.assertEqual(calls,[['devices']])
     def test_no_phone_no_adb_and_a_stuck_adb_start_nothing(self):

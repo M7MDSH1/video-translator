@@ -57,8 +57,17 @@ fun newerBuild(mine: Long): Update? = try {
 /** Where the PC answers when a USB cable joins the two: the PC forwards the phone's own port to phone mode (adb reverse). */
 const val CABLE = "127.0.0.1:8756"
 
-/** True when the cable link is up. Without a cable nothing listens there and the phone refuses at once. */
-fun cableUp(): Boolean = runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress("127.0.0.1", 8756), 300) } }.isSuccess
+/**
+ * True when phone mode on the PC answers over the cable. Without a cable nothing listens there and the phone refuses at once.
+ * The PC itself must answer: a forward left over from a closed PC app still accepts the connection, then says nothing.
+ * shortcut: such a leftover forward costs each request the 1.5 s wait before Wi-Fi is used; remember the failure for a while if that is felt.
+ */
+fun cableUp(): Boolean = runCatching {
+    val c = URL("http://$CABLE/").openConnection() as HttpURLConnection
+    c.connectTimeout = 300
+    c.readTimeout = 1500
+    try { c.responseCode == 200 && JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("app") == "video-translator" } finally { c.disconnect() }
+}.getOrDefault(false)
 
 sealed interface Phase {
     data object Connect : Phase

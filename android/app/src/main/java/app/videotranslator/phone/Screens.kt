@@ -381,6 +381,9 @@ fun WorkingScreen(phase: Phase.Working, onCancel: () -> Unit) {
         AnimatedContent(phase.stage, transitionSpec = { fadeIn(tween(350)) togetherWith fadeOut(tween(150)) }, label = "doing", modifier = Modifier.rise(1)) { stage ->
             Text(stage.doing, style = MaterialTheme.typography.headlineMedium, color = Ink.Text)
         }
+        // Sending cannot continue on another route or from where it stopped; only the download back can.
+        if (phase.stage == Stage.Send) Text("Keep the cable in, or stay on the Wi-Fi, until sending finishes. If the connection drops now, the video has to be sent again.",
+            style = MaterialTheme.typography.bodyMedium, color = Ink.Muted, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(20.dp))
         Column(Modifier.fillMaxWidth().rise(2).clip(CardShape).background(Ink.Surface).padding(horizontal = 20.dp, vertical = 18.dp)) {
             LinkPicture(phase.stage)
